@@ -1,0 +1,1157 @@
+import random
+import time
+
+# ------------------ DATA ------------------
+places = [
+    "York", "London", "Leeds", "Sheffield", "Hull", "Bradford", "Derby",
+    "Lincoln", "Preston", "Bristol", "Coventry", "Norwich", "Swansea",
+    "Cardiff", "Plymouth", "Exeter", "Reading", "Watford", "Luton", "Oxford","Sunderland", "Newcastle",
+    "Manchester","Leicester","Brighton","Coventry"
+]
+
+suffixes = ["FC", "United", "City", "Town", "Rovers", "Athletic"]
+
+first_names = [
+    "Alex","Jamie","Chris","Jordan","Taylor","Sam","Riley","Morgan",
+    "Casey","Drew","Cameron","Blake","Logan","Elliot","Noah","Liam",
+    "Eric","Charlie","Damola","Carlos","Elijah",
+    "TJ","Inacho","Thomas","Christian","Mike","Harry","Lewis","JJ",
+    "Jasper","Robert","David","Ian","Ethan","Freddie","Oscar","Callum",
+    "Jack","Ben","Tom","Luke","Max","Adam","Ryan","Kyle","Nathan",
+    "Owen","Reece","Aaron","Bradley","Connor","Dylan","Isaac",
+    "Mohamed","Ahmed","Hassan","Omar","Yusuf","Ismail","Adil","Zak",
+    "Leon","Marco","Giovanni","Luca","Matteo","Andre","Diego","Rafael",
+    "Thiago","Nico","Enzo","Felix","Jonas","Emil","Sven","Erik"
+
+]
+
+last_names = [
+    "Smith","Johnson","Brown","Taylor","Wilson","Davies","Evans",
+    "Thomas","Roberts","Walker","Wright","Hall","Allen","Young",
+    "Ajayi","Ridley","Okocha","Stevens",
+    "Silva","Fernandes","Jones","Phillips","Rodgers",
+    "Orinacho","Williams","Harris","Clark","Lewis","Robinson",
+    "Khan","Patel","Singh","Ahmed","Ali","Hughes","Morris",
+    "Ward","Cooper","King","Baker","Green","Scott","Turner",
+    "Reed","Bailey","Parker","Collins","Cook","Bell","Murphy",
+    "Kelly","O'Brien","O'Connor","Nielsen","Hansen","Larsen",
+    "Moreira","Costa","Pereira","Ramos","Silva","Gomez","Lopez",
+    "Martinez","Sanchez","Ibrahim","Abdullah","Farah","Hassan",
+    "Nguyen","Tran","Kim","Park","Chen","Wang","Li"
+]
+free_agents = []
+used_team_names = set()
+cup_data = {
+    "qualified": [],
+    "qf_winners": [],
+    "sf_pairs": [],
+
+    "sf_scores": {},  # aggregate scores
+    "finalists": []
+}
+# ------------------ PLAYER ------------------
+def create_player(position):
+    rating = random.randint(40, 90)
+    age = random.randint(18, 34)
+    if random.random() < 0.9:
+            last = random.choice(last_names)
+    else:
+            last = random.choice(last_names) + "-" + random.choice(last_names)
+    name = f"{random.choice(first_names)} {last}"
+
+    return {
+        "name": name,
+        "rating": rating,
+        "goals": 0,
+        "career_goals": 0,
+        "age": age,
+        "position": position,
+        "value": rating * 100000,
+        "potential": rating + random.randint(5, 25),
+        "injured": 0,
+        "nickname": None,
+        "nickname_boost": 0,
+
+        "trophies": 0,
+        "golden_boots": 0,
+
+        # INJURY SYSTEM
+        "injury_history": 0,
+        "injury_prone": False
+    }
+
+def update_value(player):
+    player["value"] = int(player["rating"] * 100000 + player["goals"] * 50000 + (30 - player["age"]) * 20000)
+
+def age_players(team):
+    for p in team["players"]:
+        p["age"] += 1
+        if p["age"] <= 23:
+            change = random.randint(0, 3)
+        elif p["age"] <= 29:
+            change = random.randint(-1, 1)
+        else:
+            change = random.randint(-3, 0)
+
+        p["rating"] = min(p["potential"], p["rating"] + change)
+        update_value(p)
+        
+def try_assign_nickname(player):
+    if player["rating"] < 92:
+        return
+
+    if player["nickname"] is not None:
+        return
+
+    # small chance to unlock per trigger
+    if random.random() < 0.12:  # 12% chance
+        nicknames = [
+            "The Machine", "The Wall", "El Toro", "The Maestro",
+            "The Phantom", "Ice Cold", "The Rocket", "The General",
+            "The Wizard"
+        ]
+
+        boosts = {
+            "The Machine": 2,
+            "The Wall": 1,
+            "El Toro": 2,
+            "The Maestro": 2,
+            "The Phantom": 3,
+            "Ice Cold": 2,
+            "The Rocket": 2,
+            "The General": 1,
+            "The Wizard": 2
+        }
+
+        nickname = random.choice(nicknames)
+
+        player["nickname"] = nickname
+        player["nickname_boost"] = boosts[nickname]
+
+        print(f"\n🌟 BREAKOUT STAR: {player['name']} has earned the nickname '{nickname}'!")
+
+# ------------------ TEAM ------------------
+def generate_team_name():
+    while True:
+        name = f"{random.choice(places)} {random.choice(suffixes)}"
+        if name not in used_team_names:
+            used_team_names.add(name)
+            return name
+
+def create_team():
+    players = []
+
+    for _ in range(3): players.append(create_player("ATT"))
+    for _ in range(5): players.append(create_player("DEF"))
+
+    return {
+        "name": generate_team_name(),
+        "players": players,
+        "points": 0,
+        "gf": 0,
+        "ga": 0,
+        "wins": 0,
+        "draws": 0,
+        "losses": 0,
+        "budget": random.randint(5_000_000, 20_000_000),
+        "style": random.choice(["attacking", "defensive", "balanced"]),
+        "morale": 50
+    }
+
+def team_rating(team):
+    return int(sum(p["rating"] for p in team["players"]) / len(team["players"]))
+
+def get_top_scorers(teams, n=5):
+    players = []
+
+    for t in teams:
+        for p in t["players"]:
+            players.append(p)
+
+    # sort by career goals 
+    players.sort(key=lambda x: x.get("career_goals", 0), reverse=True)
+
+    return players[:n]
+
+def reset_stats(team):
+    team["points"] = team["gf"] = team["ga"] = 0
+    team["wins"] = team["draws"] = team["losses"] = 0
+    for p in team["players"]:
+        p["goals"] = 0
+        update_value(p)
+        
+def setup_cup(teams, season, last_table):
+    print("\n=== CUP QUALIFICATION ===")
+
+    if season == 1:
+        qualified = sorted(teams, key=lambda x: team_rating(x), reverse=True)[:8]
+    else:
+        qualified = last_table[:8]
+
+    cup_data["qualified"] = qualified[:]
+
+    print("\nQualified Teams:")
+    for t in qualified:
+        print("-", t["name"])
+
+    random.shuffle(cup_data["qualified"])
+def play_cup_qf():
+    backup = backup_stats(cup_data["qualified"])
+    print("\n=== CUP QUARTER FINALS ===")
+
+    winners = []
+
+    for i in range(0, 8, 2):
+        t1 = cup_data["qualified"][i]
+        t2 = cup_data["qualified"][i+1]
+
+        g1, g2, _, _ = play_match(t1, t2)
+
+        if g1 == g2:
+            g1 += 1  # simple tiebreak
+
+        winner = t1 if g1 > g2 else t2
+        print(f"\n{t1['name']} (R:{team_rating(t1)} ({t1['style']}) vs {t2['name']} (R:{team_rating(t2)}) ({t2['style']})")
+        input("Press Enter...")
+
+        print(f"\n{t1['name']} {g1}-{g2} {t2['name']} -> {winner['name']} advances")
+        winners.append(winner)
+
+    cup_data["qf_winners"] = winners
+    restore_stats(backup)
+def setup_sf():
+    winners = cup_data["qf_winners"]
+    random.shuffle(winners)
+
+    cup_data["sf_pairs"] = [
+        (winners[0], winners[1]),
+        (winners[2], winners[3])
+    ]
+
+    cup_data["sf_scores"] = {
+        "sf1": [0, 0],
+        "sf2": [0, 0]
+    }
+def play_sf_leg1():
+    backup = backup_stats([t for pair in cup_data["sf_pairs"] for t in pair])
+    print("\n=== CUP SEMI FINAL - LEG 1 ===")
+
+    for pair in cup_data["sf_pairs"]:
+        t1, t2 = pair
+
+        g1, g2, _, _ = play_match(t1, t2)
+
+        if pair == cup_data["sf_pairs"][0]:
+            cup_data["sf_scores"]["sf1"][0] += g1
+            cup_data["sf_scores"]["sf1"][1] += g2
+        else:
+            cup_data["sf_scores"]["sf2"][0] += g1
+            cup_data["sf_scores"]["sf2"][1] += g2
+        print(f"\n{t1['name']} (R:{team_rating(t1)} ({t1['style']}) vs {t2['name']} (R:{team_rating(t2)}) ({t2['style']})")
+        input("Press Enter...")
+
+        print(f"{t1['name']} {g1}-{g2} {t2['name']}")
+    restore_stats(backup)
+def play_sf_leg2():
+    backup = backup_stats([t for pair in cup_data["sf_pairs"] for t in pair])
+    print("\n=== CUP SEMI FINAL - LEG 2 ===")
+
+    finalists = []
+
+    for pair in cup_data["sf_pairs"]:
+        t1, t2 = pair
+
+        g1, g2, _, _ = play_match(t2, t1)  # reversed fixture
+
+        if pair == cup_data["sf_pairs"][0]:
+            cup_data["sf_scores"]["sf1"][0] += g2
+            cup_data["sf_scores"]["sf1"][1] += g1
+            agg1, agg2 = cup_data["sf_scores"]["sf1"]
+        else:
+            cup_data["sf_scores"]["sf2"][0] += g2
+            cup_data["sf_scores"]["sf2"][1] += g1
+            agg1, agg2 = cup_data["sf_scores"]["sf2"]
+
+        
+
+        if agg1 == agg2:
+            agg1 += 1  # tiebreak
+
+        winner = t1 if agg1 > agg2 else t2
+        print(f"\n{t1['name']} (R:{team_rating(t1)} ({t1['style']}) vs {t2['name']} (R:{team_rating(t2)}) ({t2['style']})")
+        input("Press Enter...")
+
+        print(f"{t2['name']} {g1}-{g2} {t1['name']} (Agg: {agg1}-{agg2}) -> {winner['name']} advances")
+
+        finalists.append(winner)
+
+    cup_data["finalists"] = finalists
+    restore_stats(backup)
+def play_cup_final():
+    backup = backup_stats(cup_data["finalists"])
+    print("\n=== CUP FINAL ===")
+
+    t1, t2 = cup_data["finalists"]
+
+    g1, g2, _, _ = play_match(t1, t2)
+
+    if g1 == g2:
+        g1 += 1
+
+    winner = t1 if g1 > g2 else t2
+    print(f"\n{t1['name']} (R:{team_rating(t1)} ({t1['style']}) vs {t2['name']} (R:{team_rating(t2)}) ({t2['style']})")
+    input("Press Enter...")
+
+    print(f"\n🏆 CUP WINNER: {winner['name']} ({g1}-{g2})")
+    winner["cup_wins"] = winner.get("cup_wins", 0) + 1
+
+    # give players a trophy
+    for p in winner["players"]:
+        if p["position"] == "ATT":
+            p["trophies"] += 1
+    restore_stats(backup)
+# ------------------ FIXTURES ------------------
+def generate_schedule(teams):
+    team_list = teams[:]
+    if len(team_list) % 2:
+        team_list.append(None)
+
+    n = len(team_list)
+    rounds = []
+
+    for i in range(n - 1):
+        pairs = []
+        for j in range(n // 2):
+            t1 = team_list[j]
+            t2 = team_list[n - 1 - j]
+            if t1 and t2:
+                pairs.append((t1, t2))
+        rounds.append(pairs)
+        team_list = [team_list[0]] + [team_list[-1]] + team_list[1:-1]
+
+    reverse_rounds = [[(b, a) for (a, b) in r] for r in rounds]
+    return rounds + reverse_rounds
+
+def adjusted_rating(team, table):
+    position = table.index(team) + 1
+    total = len(table)
+            
+    rating = team_rating(team)
+
+    #  TITLE BOOST
+    if position <= 3:
+         rating += 2
+
+    #  RELEGATION PRESSURE (can hurt or boost slightly)
+    if position > total - 3:
+        rating += random.randint(-2, -1)
+    if team["wins"] >= team["losses"] + 2:
+        rating += 2
+    elif team["losses"] >= team["wins"] + 2:
+        rating -= 2
+
+    return rating
+
+#-----------------TITLE/RELAGATION ODDS------------------------
+def simulate_season_odds(teams, schedule, current_week, sims=200):
+    import copy
+
+    title_counts = {t["name"]: 0 for t in teams}
+    relegation_counts = {t["name"]: 0 for t in teams}
+
+    remaining_schedule = schedule[current_week:]
+
+    for _ in range(sims):
+        # deep copy teams
+        sim_teams = copy.deepcopy(teams)
+
+        # map names → copied teams
+        name_map = {t["name"]: t for t in sim_teams}
+
+        # rebuild schedule using copied teams
+        sim_schedule = []
+        for week in remaining_schedule:
+            sim_week = []
+            for t1, t2 in week:
+                sim_week.append((name_map[t1["name"]], name_map[t2["name"]]))
+            sim_schedule.append(sim_week)
+
+        #  simulate rest of season PROPERLY
+        for week in sim_schedule:
+            table_now = sort_table(sim_teams)
+            def relegation_bias(team):
+                pos = table_now.index(team) + 1
+                total = len(table_now)
+
+                if pos > total - 3:
+                    return -0.15  # worse performance bias
+                elif pos <= 3:
+                    return +0.05  # slight elite consistency boost
+                return 0
+            
+
+            for t1, t2 in week:
+                base1 = 1.0
+                base2 = 1.0
+                r1 = adjusted_rating(t1, table_now)
+                r2 = adjusted_rating(t2, table_now)
+                base_strength = (r1 - r2) * 0.02
+
+                #️ relegation pressure (bottom teams fight harder / panic boosts randomness)
+                def pressure(team):
+                    pos = table_now.index(team) + 1
+                    if pos > len(table_now) - 3:
+                        return 1.3   # relegation scrap chaos
+                    elif pos <= 3:
+                        return 0.9   # top teams more consistent
+                    return 1.0
+
+                strength = base_strength * pressure(t1) * 1.2
+
+                g1 = max(0, int(random.gauss(base1 + strength + relegation_bias(t1), 1.3)))
+                g2 = max(0, int(random.gauss(base2 - strength + relegation_bias(t2), 1.3)))
+        
+
+                # update table (NO scorers needed here)
+                t1["gf"] += g1; t1["ga"] += g2
+                t2["gf"] += g2; t2["ga"] += g1
+
+                if g1 > g2:
+                    t1["points"] += 3; t1["wins"] += 1; t2["losses"] += 1
+                elif g2 > g1:
+                    t2["points"] += 3; t2["wins"] += 1; t1["losses"] += 1
+                else:
+                    t1["points"] += 1; t2["points"] += 1
+                    t1["draws"] += 1; t2["draws"] += 1
+
+        # final table
+        final = sort_table(sim_teams)
+
+        # title winner
+        title_counts[final[0]["name"]] += 1
+
+        # relegation (bottom 3)
+        for t in final[-3:]:
+            relegation_counts[t["name"]] += 1
+
+    # convert to %
+    title_odds = {k: round(v / sims * 100, 1) for k, v in title_counts.items()}
+    relegation_odds = {k: round(v / sims * 100, 1) for k, v in relegation_counts.items()}
+
+    return title_odds, relegation_odds
+# ------------------ EVENTS ------------------
+def random_event(teams):
+    team = random.choice(teams)
+    player = random.choice(team["players"])
+
+    #  1% ACL INJURY (VERY RARE, LONG-TERM)
+    acl_risk = 0.01
+
+    if player["injury_prone"]:
+        acl_risk = 0.02  # doubled rare risk when prone
+
+    if random.random() < acl_risk:
+        injury_length = random.randint(12, 24)
+        player["injured"] = injury_length
+        
+        player["injury_history"] += 1
+        update_injury_prone(player)
+
+        #slight permanent decline
+        player["rating"] = max(30, player["rating"] - random.randint(1, 7))
+        update_value(player)
+
+        return (
+            f"💥 ACL INJURY: {player['name']} at {team['name']} suffers a serious ACL tear in training!\n"
+            f"⛔ Out for {injury_length} games (major setback)"
+        )
+
+    #️ normal training injury
+    risk = 0.07
+
+    if player["injury_prone"]:
+        risk = 0.15  # doubled risk
+
+    if random.random() < risk:
+        if player["injured"] == 0:
+            injury_length = random.randint(1, 4)
+            player["injured"] = injury_length
+            
+            player["injury_history"] += 1
+            update_injury_prone(player)
+
+            press_headline(player, team, f"🚑 TRAINING INJURY: out for {injury_length} games")
+            return ""
+
+    #  normal form event
+    old_rating = player["rating"]
+    change = random.randint(-5, 5)
+    try_assign_nickname(player)
+
+    player["rating"] = max(30, min(99, player["rating"] + change))
+    update_value(player)
+
+    new_rating = player["rating"]
+
+    outcome = "improved" if change >= 0 else "dropped"
+
+    return f"{player['name']} at {team['name']} {outcome} ({old_rating} → {new_rating})"
+def press_headline(player, team, event):
+    headlines = [
+        f"BREAKING: {player['name']} at {team['name']} hits headlines again",
+        f"PRESS: Concerns grow over {player['name']}'s fitness record",
+        f"MEDIA: {player['name']} becomes a major talking point at {team['name']}",
+        f"SPORTS NEWS: {player['name']} under scrutiny after latest setback"
+    ]
+
+    print("\n📰 " + random.choice(headlines))
+    print("   → " + event)
+# ------------------ MATCH ------------------
+def get_player_strength(p):
+    boost = p.get("nickname_boost", 0)
+    return p["rating"] + boost
+
+def pick_team(team):
+    
+    available = [p for p in team["players"] if p.get("injured", 0) == 0]
+
+    attackers = sorted(
+        [p for p in available if p["position"] == "ATT"],
+        key=lambda x: x["rating"],
+        reverse=True
+    )
+
+    defenders = sorted(
+        [p for p in available if p["position"] == "DEF"],
+        key=lambda x: x["rating"],
+        reverse=True
+    )
+
+    lineup = attackers[:2] + defenders[:3]
+
+    # fallback if injuries hit hard
+    while len(lineup) < 5 and available:
+        lineup.append(random.choice(available))
+
+    return lineup
+
+def weighted_scorer(lineup):
+    attackers = [p for p in lineup if p["position"] == "ATT"]
+    defenders = [p for p in lineup if p["position"] == "DEF"]
+
+    pool = []
+
+    for p in attackers:
+        pool.extend([p] * int(p["rating"] / 4))  # stronger attackers = more chances
+
+    for p in defenders:
+        pool.extend([p] * max(1, int(p["rating"] / 30)))
+
+    return random.choice(pool)
+
+def goal_minute():
+    if random.random() < 0.1:
+        return f"90+{random.randint(1,5)}"
+    return str(random.randint(1, 90))
+
+def play_match(t1, t2):
+    lineup1 = pick_team(t1)
+    lineup2 = pick_team(t2)
+
+    r1 = int(sum(p["rating"] for p in lineup1) / len(lineup1))
+    r2 = int(sum(p["rating"] for p in lineup2) / len(lineup2))
+    strength_diff = r1 - r2
+
+    g1 = max(0, int(random.gauss((r1 / 33) + strength_diff * 0.03, 1.1)))
+    g2 = max(0, int(random.gauss((r2 / 36) - strength_diff * 0.03, 1.1)))
+    if t1["style"] == "attacking" and random.random() < 0.5:
+        g1 += 1
+    elif t1["style"] == "defensive":
+        g2 = max(0, g2 - 1)
+
+    if t2["style"] == "attacking" and random.random() < 0.5:
+        g2 += 1
+    elif t2["style"] == "defensive":
+        g1 = max(0, g1 - 1)
+
+    scorers1, scorers2 = [], []
+
+    available1 = lineup1.copy()
+    available2 = lineup2.copy()
+
+    for _ in range(g1):
+        if not available1:
+            available1 = lineup1.copy()
+
+        p = weighted_scorer(available1)
+        minute = goal_minute()
+
+        p["goals"] += 1
+        p["career_goals"] += 1
+
+        try_assign_nickname(p)   
+
+        update_value(p)
+        scorers1.append(f"{p['name']} ({minute}') ({p['rating']} OVR, {p['position']}) ")
+
+    for _ in range(g2):
+        if not available2:
+            available2 = lineup2.copy()
+
+        p = weighted_scorer(available2)
+        minute = goal_minute()
+
+        p["goals"] += 1
+        p["career_goals"] += 1
+
+        try_assign_nickname(p)   
+
+        update_value(p)
+        scorers2.append(f"{p['name']} ({minute}') ({p['rating']} OVR, {p['position']}) ")
+
+    t1["gf"] += g1; t1["ga"] += g2
+    t2["gf"] += g2; t2["ga"] += g1
+
+    if g1 > g2:
+        t1["points"] += 3; t1["wins"] += 1; t2["losses"] += 1
+    elif g2 > g1:
+        t2["points"] += 3; t2["wins"] += 1; t1["losses"] += 1
+    else:
+        t1["points"] += 1; t2["points"] += 1
+        t1["draws"] += 1; t2["draws"] += 1
+
+    for team in [t1, t2]:
+        for p in team["players"]:
+            if p["injured"] == 0 and random.random() < 0.02:
+
+                p["injured"] = random.randint(2, 4)
+                p["injury_history"] += 1
+                update_injury_prone(p)
+
+                print(f"🚑 {p['name']} ({team['name']}) is injured for {p['injured']} games!")
+    return g1, g2, scorers1, scorers2
+#---------------------------------------------LIVE CUP FINAL------------------------------------------
+def live_cup_final(t1, t2):
+    print("\n🏆 CUP FINAL - LIVE MATCH STARTING 🏆\n")
+
+    score1 = 0
+    score2 = 0
+
+    lineup1 = pick_team(t1)
+    lineup2 = pick_team(t2)
+
+    def event_comment(team, text):
+        print(f"⏱ {team}: {text}")
+        time.sleep(1.5)
+
+    for minute in range(1, 91):
+
+        # random event chance each minute
+        event_roll = random.random()
+
+        # ---------------- CHANCE ----------------
+        if event_roll < 0.05:
+            team = random.choice([t1, t2])
+            event_comment(team["name"], "BIG CHANCE created!")
+
+            if random.random() < 0.5:
+                event_comment(team["name"], "❌ MISSED! What a chance wasted!")
+            else:
+                event_comment(team["name"], "🧤 GREAT SAVE by the goalkeeper!")
+
+        # ---------------- GOAL ----------------
+        elif event_roll < 0.08:
+            attacking_team = random.choice([(t1, lineup1), (t2, lineup2)])
+
+            team, lineup = attacking_team
+            scorer = weighted_scorer(lineup)
+
+            # VAR CHECK
+            event_comment(team["name"], f"GOAL?! {scorer['name']} is celebrating...")
+            time.sleep(1.5)
+
+            if random.random() < 0.15:
+                event_comment("VAR", "⛔ GOAL DISALLOWED! Offside confirmed!")
+            else:
+                if team == t1:
+                    score1 += 1
+                else:
+                    score2 += 1
+
+                event_comment("GOAL", f"✔ GOAL STANDS! {scorer['name']} scores!")
+
+        # ---------------- PENALTY ----------------
+        elif event_roll < 0.085:
+            team = random.choice([t1, t2])
+            event_comment("REFEREE", f"PENALTY awarded to {team['name']}!")
+
+            if random.random() < 0.7:
+                event_comment(team["name"], "✔ SCORED from the spot!")
+                if team == t1:
+                    score1 += 1
+                else:
+                    score2 += 1
+            else:
+                event_comment(team["name"], "❌ MISSED the penalty!")
+
+        # ---------------- NORMAL COMMENTARY ----------------
+        elif event_roll < 0.12:
+            team = random.choice([t1, t2])
+            event_comment(team["name"], "build-up play... nothing comes of it.")
+
+        # scoreboard update every 10 mins
+        if minute % 10 == 0:
+            print(f"\n📊 {minute}' SCORE: {t1['name']} {score1}-{score2} {t2['name']}\n")
+
+    print("\n🔔 FULL TIME!")
+    print(f"🏆 FINAL SCORE: {t1['name']} {score1}-{score2} {t2['name']}")
+
+    winner = t1 if score1 > score2 else t2 if score2 > score1 else None
+
+    if winner:
+        print(f"🏆 CUP WINNER: {winner['name']}")
+    else:
+        print("🤝 It's a DRAW — going to extra drama system (optional)")
+    # --- INJURIES ---
+    for team in [t1, t2]:
+        for p in team["players"]:
+            if p["injured"] == 0 and random.random() < 0.02:
+
+                p["injured"] = random.randint(2, 4)
+
+                #  track injury history 
+                p["injury_history"] += 1
+                update_injury_prone(p)
+
+                print(f"🚑 {p['name']} ({t1['name']}) ({p['position']}) (R {p['rating']}) is injured for {p['injured']} games!")
+
+    return g1, g2, score1, score2
+
+def update_injury_prone(player):
+    limit = 3 if player["position"] == "ATT" else 4
+
+    if player["injury_history"] >= limit:
+        player["injury_prone"] = True
+
+# ------------------ TRANSFERS ------------------
+def transfer_window(teams, label, duration=12):
+    print(f"\n=== {label} TRANSFER WINDOW ===")
+    hours = duration
+
+    news_pool = [
+        "Fans excited about the move!",
+        "Manager questioned over transfer strategy.",
+        "Negotiations taking time behind the scenes.",
+        "Board pushing for deal to be completed.",
+        "Agent meetings intensify discussions.",
+        "Club insiders unsure if deal will happen.",
+        "Pressure building as deadline approaches.",
+        "Scouts believe this could be a key signing.",
+        "Rival clubs monitoring situation closely.",
+        "Late developments expected soon."
+    ]
+
+    while hours > 0:
+        
+        print(f"\n----------Time remaining: {hours}h------------")
+        input("Press Enter...")
+        if free_agents and random.random() < 0.35:
+
+            fa_entry = random.choice(free_agents)
+            player = fa_entry["player"]
+
+            t_buy = random.choice(teams)
+
+            if t_buy["budget"] > player["value"]:
+
+                t_buy["players"].append(player)
+                t_buy["budget"] -= player["value"]
+    
+                free_agents.remove(fa_entry)
+
+                print(f"\n🆓 FREE AGENT DEAL:")
+                print(f"{player['name']} (OVR {player['rating']}) joins {t_buy['name']} from relegated pool")
+    
+        deals = random.randint(1, 3)
+
+        for _ in range(deals):
+
+            # pick teams
+            t_buy = random.choice(teams)
+
+            if random.random() < 0.6:
+                target_team = max(teams, key=lambda x: team_rating(x))
+            else:
+                target_team = random.choice(teams)
+
+            t_sell = target_team if target_team != t_buy else random.choice([t for t in teams if t != t_buy])
+
+            # pick player
+            if team_rating(t_buy) < team_rating(t_sell):
+                player = max(t_sell["players"], key=lambda x: x["rating"])
+            else:
+                young_players = [p for p in t_sell["players"] if p["age"] <= 24]
+                player = random.choice(young_players) if young_players else random.choice(t_sell["players"])
+
+            price = player["value"]
+
+            # SAGA START: rumour stage
+            if price >= 8_500_000:
+                print("\n🚨 TRANSFER RUMOUR:")
+                print(f"{player['name']} (OVR {player['rating']}) ({player['position']})linked with move from {t_sell['name']} to {t_buy['name']}")
+
+            # negotiation stage chance
+            negotiation_success = random.random() < 0.75
+
+            if t_buy["budget"] >= price and negotiation_success:
+
+                same_pos = [p for p in t_buy["players"] if p["position"] == player["position"]]
+                weakest = min(same_pos, key=lambda x: x["rating"])
+                # ONLY BUY IF IT'S AN UPGRADE
+                if player["rating"] <= weakest["rating"] + 1:
+                    print(f"\nTRANSFER FAILED: {t_buy['name']} ({player['position']}) (Age:{player['age']}) decided {player['name']} is not a big enough upgrade.")
+                    continue
+
+                # remove players
+                t_buy["players"].remove(weakest)
+                t_sell["players"].remove(player)
+
+                t_buy["players"].append(player)
+
+                # replacement player at selling club
+                replacement = create_player(player["position"])
+                replacement["rating"] = random.randint(40, max(60, player["rating"] - 10))
+                replacement["age"] = random.randint(18, 21)
+                update_value(replacement)
+
+                t_sell["players"].append(replacement)
+
+                # budgets
+                t_buy["budget"] -= price
+                t_sell["budget"] += price
+
+                print(f"\nTRANSFER COMPLETED: {player['name']} ({player['position']}) (Age:{player['age']}) (OVR {player['rating']}) from {t_sell['name']} -> {t_buy['name']} (£{price:,})")
+                try_assign_nickname(player)
+                top_scorers = get_top_scorers(teams, n=5)
+
+                if player in top_scorers or player["career_goals"] >= 40:
+                    rank = top_scorers.index(player) + 1
+
+                    print(f"\n📰 HEADLINE: BLOCKBUSTER SIGNING!")
+                    print(f"{player['name']} joins {t_buy['name']} as a TOP {rank} career scorer in world football!")
+                    print(f"Career goals: {player['career_goals']} | Reputation: ELITE FINISHER")
+                elif player["career_goals"] >= 50:
+                    print(f"\n📰 HEADLINE: Proven goalscorer arrives!")
+                    print(f"{player['name']} brings {player['career_goals']} career goals to {t_buy['name']}")
+                print("NEWS:", random.choice(news_pool))
+
+                if player["rating"] > 80:
+                    print(f"NEWS: Blockbuster signing! {player['name']} expected to be a star player.")
+                elif player["age"] <= 21:
+                    print(f"NEWS: Future star signed at just {player['age']} years old.")
+
+            else:
+                # saga continues / collapse
+                print(f"\nTRANSFER UPDATE: Talks ongoing for {player['name']}...")
+
+                if random.random() < 0.5:
+                    print(f"NEWS: Negotiations for {player['name']} ({player['position']}) (Age:{player['age']}) have stalled.")
+                else:
+                    print(f"NEWS: Deal for {player['name']} ({player['position']}) (Age:{player['age']}) has collapsed at the final stage!")
+
+        hours -= 1
+# ------------------ UI ------------------
+def show_teams(teams):
+    print("\n=== LEAGUE OVERVIEW ===")
+    for i, t in enumerate(teams, 1):
+        print(f"\n{i}. {t['name']} | Rating: {team_rating(t)} | Budget: £{t['budget']:,}")
+        top_scorer = max(t["players"], key=lambda x: x["goals"])
+        print(f"   Top scorer: {top_scorer['name']} ({top_scorer['goals']} goals, 👑{top_scorer['golden_boots']})")
+    while True:
+        choice = input("\nView a team? (number or ENTER): ")
+        if choice.lower() == '':
+            break
+        if choice.isdigit():
+            t = teams[int(choice)-1]
+            print(f"\n{t['name']} Squad:")
+            for p in t["players"]:
+                print(
+                    f"- {p['name']} | {p['position']} | OVR:{p['rating']} | Age:{p['age']} "
+                    f"| G:{p['goals']} | 🏆{p['trophies']} | 👑{p['golden_boots']}"
+                )
+                    
+
+
+# ------------------ TABLE ------------------
+def sort_table(teams):
+    return sorted(teams, key=lambda x: (x["points"], x["gf"]-x["ga"], x["gf"]), reverse=True)
+
+def print_table(teams, title_odds=None, relegation_odds=None):
+    print(f"{'Pos':>3} {'Team':20} {'Pts':>3} {'W':>2} {'D':>2} {'L':>2} {'GF':>3} {'GA':>3} {'GD':>4} {'RTG':>4} {'Title%':>7} {'Rel%':>7}")
+    
+    for i, t in enumerate(sort_table(teams), 1):
+        name = t["name"]
+        gd = t["gf"] - t["ga"]
+        gd_str = f"+{gd}" if gd > 0 else str(gd)
+
+        title = f"{title_odds.get(name, 0)}%" if title_odds else "-"
+        rel = f"{relegation_odds.get(name, 0)}%" if relegation_odds else "-"
+
+        print(f"{i:>3} {name:20} {t['points']:>3} {t['wins']:>2} {t['draws']:>2} {t['losses']:>2} {t['gf']:>3} {t['ga']:>3} {gd_str:>4} {team_rating(t):>4} {title:>7} {rel:>7}")
+def backup_stats(teams):
+     return [
+        (t,
+         t["points"],
+         t["gf"],
+         t["ga"],
+         t["wins"],
+         t["draws"],
+         t["losses"])
+        for t in teams
+    ]
+
+def restore_stats(backup):
+    for t, pts, gf, ga, w, d, l in backup:
+        t["points"] = pts
+        t["gf"] = gf
+        t["ga"] = ga
+        t["wins"] = w
+        t["draws"] = d
+        t["losses"] = l
+# ------------------ TOP SCORERS ------------------
+def print_top_scorers(teams):
+    players = []
+    for t in teams:
+        for p in t["players"]:
+            players.append((p["name"], p["goals"], t["name"],p["rating"],p["position"]))
+
+    players.sort(key=lambda x: x[1], reverse=True)
+
+    print("\nTop Scorers:")
+    for i, (name, goals, team, rating, position) in enumerate(players[:5], 1):
+        print(f"{i}. {name} ({team})(OVR {rating}) ({position}) - {goals}")
+def award_golden_boot(teams):
+    all_players = []
+
+    for t in teams:
+        for p in t["players"]:
+            all_players.append(p)
+
+    top = max(all_players, key=lambda x: x["goals"])
+
+    top["golden_boots"] += 1
+
+    print(f"\n👑 GOLDEN BOOT: {top['name']} ({top['goals']} goals)")
+    return top
+
+# ------------------ SETUP ------------------
+teams = [create_team() for _ in range(12)]
+
+# ------------------ SEASONS ------------------
+print("---=WELCOME TO MINI-FOOT-SIM=---")
+print("-Press D for details")
+D=input().upper()
+if D=="D":
+ print("""
+Key Features:
+
+• Dynamic League System  
+  - Full season fixture list with realistic results  
+  - League table updates after every matchweek  
+  - Goal Difference (GD), form, and team ratings all matter  
+
+• Live Title & Relegation Odds  
+  - Probabilities update every week  
+  - Based on current table, team strength, and remaining fixtures  
+  - Uses 200 full-season simulations to calculate realistic chances  
+
+• Transfer Market System  
+  - Pre-season and mid-season windows  
+  - AI clubs buy, sell, and replace players  
+  - Big transfers, rumours, and failed deals included  
+
+• Cup Competition  
+  - Knockout format with quarter-finals, semis (2 legs), and final  
+  - Separate from league performance
+  - Season 1, Best 8 qualify. After Season 1, Top 8 in the league qualify
+
+• Player Progression  
+  - Players age, improve, or decline over time  
+  - Young players develop, older players drop off  
+
+• Match Simulation Engine  
+  - Team ratings + tactics (Attacking / Defensive / Balanced)  
+  - Goal scorers, match events, and scorelines  
+  - Upsets and high-scoring games possible  
+
+• Random Events System  
+  - Players can improve or decline during the season  
+  - Impacts team strength dynamically  
+
+----------------------------------------
+
+Every decision, result, and transfer shapes the season.
+
+Can your team win the title… or survive relegation?
+""")
+    
+
+#----------------------------------------   
+
+last_season_table = []
+for season in range(1, 6):
+    for fa in free_agents[:]:
+        fa["season_left"] -= 1
+
+        if fa["season_left"] <= 0:
+            free_agents.remove(fa)
+    print(f"\n========== SEASON {season} ==========")
+    input("Press Enter to start season...")
+   
+    for t in teams:
+        if season == 1:
+            t["budget"] = random.randint(5_000_000, 20_000_000)
+        else:
+            t["budget"] = t["points"] * 200000 + t["wins"] * 75000 + random.randint(2_500_000, 10_000_000)
+
+    show_teams(teams)
+    setup_cup(teams, season, last_season_table)
+    if season != 1:
+        transfer_window(teams, "PRE-SEASON")
+    else:
+        print("\n(No transfers in the first season)")
+    for t in teams:
+        reset_stats(t)
+
+    schedule = generate_schedule(teams[:])
+
+    for week_num, week in enumerate(schedule, 1):
+        
+        print(f"\n--- Week {week_num} ---")
+       
+        for t1, t2 in week:
+            print(f"\n========{t1['name']}======== vs ========{t2['name']}======== ")
+            print(f"==(R:{team_rating(t1)}) (P:{t1['points']}) ({t1['style']})== -=- ==(R:{team_rating(t2)}) (P:{t2['points']}) ({t2['style']})==")
+            input("Press Enter...\n")
+            g1, g2, s1, s2 = play_match(t1, t2)
+
+            print("\n==============================")
+            print(f"{t1['name']} {g1} - {g2} {t2['name']}")
+            print("==============================")
+
+            if g1 + g2 >= 5:
+                print("  >> What a goal fest!\n")
+            elif g1 == g2:
+                print("  >> Tight battle ends level.\n")
+            else:
+                print("  >> Solid win.\n")
+
+            print(f"\n  {t1['name']} Scorers:")
+            if s1:
+                for goal in s1:
+                    print(f"    - {goal}")
+            else:
+                print("")
+
+            print(f"\n  {t2['name']} Scorers:")
+            if s2:
+                for goal in s2:
+                    print(f"    - {goal}")
+            else:
+                print("")
+
+        input("\nPress enter to view table and events...")
+        # --- INJURY RECOVERY (weekly) ---
+        for t in teams:
+            for p in t["players"]:
+                if p["injured"] > 0:
+                    p["injured"] -= 1
+    
+                    #  Player just recovered
+                    if p["injured"] == 0:
+                        print(f"🟢 BOOST: {p['name']} ({t['name']}) returns from injury for {t['name']}")
+                        t["morale"] = min(100, t["morale"] + 2)
+
+        print("\nEvents:")
+        for _ in range(3):
+            print("-", random_event(teams))
+
+        if week_num == 12:
+            transfer_window(teams, "MID-SEASON", duration=8)
+
+        print("\nCalculating odds...")
+
+        title_odds, relegation_odds = simulate_season_odds(
+            teams,
+            schedule,
+            week_num
+        )
+
+        print("\nTable:")
+        print_table(teams, title_odds, relegation_odds)
+        if week_num == 6:
+            play_cup_qf()
+            setup_sf()
+
+        if week_num == 10:
+            play_sf_leg1()
+
+        if week_num == 12:
+            play_sf_leg2()
+
+        print_top_scorers(teams)
+
+        input("\nPress Enter to continue...")
+
+    final = sort_table(teams)
+    champion = final[0]
+
+    print(f"\n🏆 LEAGUE CHAMPIONS: {champion['name']}")
+
+    for p in champion["players"]:
+        p["trophies"] += 1
+    award_golden_boot(teams)
+    last_season_table = final[:]
+
+    print("\n=== FINAL TABLE ===")
+    print_table(final)
+    live_cup_final(cup_data["finalists"][0], cup_data["finalists"][1])
+
+    for t in teams:
+        age_players(t)
+
+    relegated = final[-3:]
+
+    print("\n=== RELEGATION ===")
+    for t in relegated:
+        print("-", t["name"])
+
+    print("\n🆓 Moving relegated players to Free Agent pool...")
+
+    for t in relegated:
+        for p in t["players"]:
+            free_agents.append({
+                "player": p,
+                "season_left": 1
+            })
+
+    # remove relegated teams
+    teams = final[:-3]
+
+    print("\nPromoted teams:")
+    for _ in range(3):
+        new_team = create_team()
+
+        # LOWER RATING FOR PROMOTED TEAMS
+        for p in new_team["players"]:
+            if p["position"] == "ATT":
+                p["rating"] = random.randint(50, 65)
+            else:
+                p["rating"] = random.randint(40, 65)
+        
+            update_value(p)
+
+        print("-", new_team["name"], "(NEWLY PROMOTED)")
+        teams.append(new_team)
+
+print("\n=== SIM COMPLETE ===")
